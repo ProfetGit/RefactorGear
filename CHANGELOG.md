@@ -7,6 +7,8 @@ All notable changes to this project are documented here. Format loosely follows 
 - Upgrades you can't equip yet because of a level requirement now show an **orange** arrow and an orange % instead of a green one, everywhere a verdict is drawn: bag slots, tooltips, merchant stock, quest rewards, group-loot rolls and the chat alert. Green stays reserved for "you can equip this right now" — the item is still worth keeping, you just can't act on it yet. The arrow turns green on its own when you level past the requirement.
 - Items blocked for other reasons (proficiency, class, race) are unchanged: still no arrow and a red "Can't equip" line.
 - Bag arrows have a dark rim behind them so they stay readable on bright item icons.
+- The minimap button uses its own icon instead of Refactor's cog, so the two buttons are tellable apart when both addons are installed (it was also pointing into Refactor's folder, which would have left it iconless without that addon).
+- README: added the bag-arrow and Stat Weights screenshots, and rewrote the Refactor section — as of Refactor 1.6.0 the two addons complement each other rather than overlapping, so running both is fine (and re-enables loot-toast upgrade arrows plus quest reward auto-pick over there).
 
 ## [1.0.0]
 
