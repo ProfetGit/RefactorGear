@@ -14,9 +14,28 @@ local verdictCache = C.verdictCache
 -- stock arrow textures proved unreliable too — the red variant is
 -- missing from this build.) If the file somehow fails to load, fall
 -- back to a plain green marker so something still shows.
+-- Black backing copy of the arrow, 2px larger and centred behind it, so the
+-- shape keeps a dark rim on every side. Green/blue arrows over a green item
+-- icon were near-invisible without it. Must be created BEFORE the arrow it
+-- backs. It goes on ARTWORK, one layer BELOW the OVERLAY arrow — same-layer
+-- creation order is not a reliable z-order on this client (the shadow drew
+-- over the arrow and blacked it out). ARTWORK is still above the item
+-- button's BACKGROUND icon, so the rim shows against the icon art.
+local function MakeArrowShadow(button, atlasName, point, x, y)
+    local shadow = button:CreateTexture(nil, "ARTWORK")
+    shadow:SetWidth(18)
+    shadow:SetHeight(20)
+    shadow:SetPoint(point, button, point, x, y)
+    SetArrowAtlas(shadow, atlasName, 0, 0, 0)
+    shadow:SetVertexColor(0, 0, 0, 0.85)
+    shadow:Hide()
+    return shadow
+end
+
 local function GetBagArrow(button)
     local arrow = button.refactorArrow
     if not arrow then
+        button.refactorArrowShadow = MakeArrowShadow(button, "loottoast-arrow-green", "TOPRIGHT", 1, 1)
         arrow = button:CreateTexture(nil, "OVERLAY")
         arrow:SetWidth(14)
         arrow:SetHeight(16)
@@ -33,6 +52,7 @@ end
 local function GetBagArrow2(button)
     local arrow = button.refactorArrow2
     if not arrow then
+        button.refactorArrow2Shadow = MakeArrowShadow(button, "loottoast-arrow-blue", "TOPLEFT", -1, 1)
         arrow = button:CreateTexture(nil, "OVERLAY")
         arrow:SetWidth(14)
         arrow:SetHeight(16)
@@ -61,13 +81,17 @@ local function UpdateArrowForLink(button, link, bag, slot)
     end
     if show then
         GetBagArrow(button):Show()
+        if button.refactorArrowShadow then button.refactorArrowShadow:Show() end
     elseif button.refactorArrow then
         button.refactorArrow:Hide()
+        if button.refactorArrowShadow then button.refactorArrowShadow:Hide() end
     end
     if show2 then
         GetBagArrow2(button):Show()
+        if button.refactorArrow2Shadow then button.refactorArrow2Shadow:Show() end
     elseif button.refactorArrow2 then
         button.refactorArrow2:Hide()
+        if button.refactorArrow2Shadow then button.refactorArrow2Shadow:Hide() end
     end
 end
 

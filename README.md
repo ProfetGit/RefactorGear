@@ -6,6 +6,8 @@ This is the gear-compare half of [Refactor](https://github.com/ProfetGit/Refacto
 shipped on its own — no quest automation, no loot toasts, no crowd-control alert, no
 quality-of-life tweaks. Just: *is this item an upgrade?*
 
+![Tooltip verdict — primary profile +22% upgrade with a blue secondary-profile verdict (+66%) underneath](docs/images/comparison-tooltip.png)
+
 ## What it does
 
 - **Tooltip verdict** — hover any item and see a % against what you have equipped, with
