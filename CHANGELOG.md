@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
+
+## [1.0.0]
+
+First release as a standalone addon.
+
+Refactor Gear is the weighted-stat gear comparison that used to be part of [Refactor](https://github.com/ProfetGit/Refactor-Ascension), split out so you can run the upgrade arrows without the quality-of-life tweaks. The feature itself is unchanged from Refactor 1.5.7:
+
+- Tooltip upgrade/downgrade % verdicts scanned from the **live** item instance, so Ascension's server-side item scaling is handled correctly.
+- Green bag arrows, plus markers on merchant stock, quest rewards and group-loot rolls.
+- Chat alert when fresh loot beats your gear.
+- Class/spec auto-detected stat weights for all 21 CoA classes, editable, with named profiles.
+- Secondary verdict profile, per-profile hit cap, smart equip, per-character armor-type filters.
+- Config window and minimap button (`/rfg`).
+
+Notes for people coming from Refactor:
+
+- Settings live in a **separate** saved variable (`RefactorGearDB`), so stat-weight profiles do not carry over — your class/spec weights are auto-detected again on first login.
+- Slash commands moved from `/rfc ...` to `/rfg ...`.
+- Both addons can be installed together and know about each other: Refactor's loot toasts show the upgrade arrow again, and its quest-reward auto-pick works again. Neither requires the other.
