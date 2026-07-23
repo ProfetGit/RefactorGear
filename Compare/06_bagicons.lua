@@ -2,6 +2,7 @@ local C = RefactorGearInternal
 local Print = C.Print
 local CompareItem = C.CompareItem
 local SetArrowAtlas = C.SetArrowAtlas
+local SetArrowLocked = C.SetArrowLocked
 local SEC_R, SEC_G, SEC_B = C.SEC_R, C.SEC_G, C.SEC_B
 local verdictCache = C.verdictCache
 
@@ -64,7 +65,10 @@ local function GetBagArrow2(button)
 end
 
 local function UpdateArrowForLink(button, link, bag, slot)
-    local show, show2 = false, false
+    -- `locked` is declared up here with show/show2 on purpose: `result` is
+    -- scoped to the branch below, so computing it outside would read a nil
+    -- global (the declaration-order/scope hazard this file has been bitten by).
+    local show, show2, locked = false, false, false
     if link and RefactorGearDB and RefactorGearDB.enabled and RefactorGearDB.bagIcons then
         local result = CompareItem(link, bag, slot)
         -- The arrow is a promise, not a hint: estimates (base-item link
@@ -78,17 +82,37 @@ local function UpdateArrowForLink(button, link, bag, slot)
             and sec ~= nil
             and not result.approx
             and (sec.status == "upgrade" or sec.status == "empty")
+        -- Both verdicts describe the SAME item, so one lock flag drives both
+        -- arrows. Orange replaces green and blue alike (see LOCK_* in
+        -- 05_tooltip): the corner already says which profile an arrow is.
+        locked = (show or show2) and result.levelLocked or false
     end
     if show then
-        GetBagArrow(button):Show()
-        if button.refactorArrowShadow then button.refactorArrowShadow:Show() end
+        -- GetBagArrow creates the shadow first, so it exists by the time the
+        -- shadow branch below runs.
+        local arrow = GetBagArrow(button)
+        SetArrowLocked(arrow, locked, "loottoast-arrow-green", 0, 1, 0)
+        arrow:Show()
+        if button.refactorArrowShadow then
+            -- The shadow is a second copy of the same sprite; leaving it green
+            -- behind an orange arrow shows a green rim on every side.
+            SetArrowLocked(button.refactorArrowShadow, locked,
+                "loottoast-arrow-green", 0, 0, 0, true)
+            button.refactorArrowShadow:Show()
+        end
     elseif button.refactorArrow then
         button.refactorArrow:Hide()
         if button.refactorArrowShadow then button.refactorArrowShadow:Hide() end
     end
     if show2 then
-        GetBagArrow2(button):Show()
-        if button.refactorArrow2Shadow then button.refactorArrow2Shadow:Show() end
+        local arrow2 = GetBagArrow2(button)
+        SetArrowLocked(arrow2, locked, "loottoast-arrow-blue", SEC_R, SEC_G, SEC_B)
+        arrow2:Show()
+        if button.refactorArrow2Shadow then
+            SetArrowLocked(button.refactorArrow2Shadow, locked,
+                "loottoast-arrow-blue", 0, 0, 0, true)
+            button.refactorArrow2Shadow:Show()
+        end
     elseif button.refactorArrow2 then
         button.refactorArrow2:Hide()
         if button.refactorArrow2Shadow then button.refactorArrow2Shadow:Hide() end

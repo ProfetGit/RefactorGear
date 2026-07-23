@@ -32,10 +32,10 @@ local function SetArrowAtlas(arrow, atlasName, fallbackR, fallbackG, fallbackB, 
     local coords = ATLAS_COORDS[atlasName] or ATLAS_COORDS["loottoast-arrow-green"]
     if coords then
         if arrow:SetTexture(LOOT_TOAST_ATLAS) then
+            if arrow.SetDesaturated then arrow:SetDesaturated(false) end
             local top = flipY and coords.bottom or coords.top
             local bottom = flipY and coords.top or coords.bottom
             arrow:SetTexCoord(coords.left, coords.right, top, bottom)
-            if arrow.SetDesaturated then arrow:SetDesaturated(false) end
             if fallbackR and fallbackG and fallbackB then
                 arrow:SetVertexColor(fallbackR, fallbackG, fallbackB)
             else
@@ -74,6 +74,42 @@ end
 -- green/red, the gold "even" text, and the quest-reward gold coin.
 local SEC_R, SEC_G, SEC_B = 0.35, 0.65, 1
 
+-- Level-locked upgrade: it beats your gear, but you can't act on it yet.
+-- Green is a call to action ("equip this now") and that part is false here,
+-- so the marker turns orange instead — the "keep this" signal survives, the
+-- false instruction doesn't. Distinct from green (upgrade), red (downgrade),
+-- blue (secondary profile) and the gold used for "even" text / quest coins.
+local LOCK_R, LOCK_G, LOCK_B = 1, 0.5, 0.1
+
+-- The ARROW needs a lighter tint than the text to land on the same orange:
+-- it MULTIPLIES onto the red sprite, so feeding it the text color above drags
+-- it back toward plain red. Same apparent color, two different numbers.
+local LOCK_ARROW_R, LOCK_ARROW_G, LOCK_ARROW_B = 1, 0.85, 0.45
+
+-- Re-tints an ALREADY-created arrow texture between its normal color and the
+-- orange locked look. Every arrow surface (bags, merchant, quest, roll) builds
+-- its texture once and only ever showed/hid it, so the lock state has to be
+-- (re)applied at Show() time. Guarded on arrow.refactorLocked: bag redraws are
+-- hot, and a SetTexture + SetTexCoord per slot per BAG_UPDATE is exactly the
+-- churn 06_bagicons works to avoid. shadow = this is the black backing copy,
+-- which keeps its black tint (the calls above reset vertex color).
+local function SetArrowLocked(arrow, locked, baseAtlas, baseR, baseG, baseB, shadow)
+    if not arrow then return end
+    locked = locked and true or false
+    if arrow.refactorLocked == locked then return end
+    arrow.refactorLocked = locked
+    if locked then
+        -- Same recipe as the red downgrade arrow (see ShowLineArrow): the red
+        -- sprite carries the vertex tint, just orange instead of red, and
+        -- unflipped since this still points up.
+        SetArrowAtlas(arrow, "loottoast-arrow-red",
+            LOCK_ARROW_R, LOCK_ARROW_G, LOCK_ARROW_B, false)
+    else
+        SetArrowAtlas(arrow, baseAtlas, baseR, baseG, baseB, false)
+    end
+    if shadow then arrow:SetVertexColor(0, 0, 0, 0.85) end
+end
+
 -- Anchors a tinted arrow texture just left of the given fontstring. Anchored
 -- to that specific text (not the tooltip frame corner, as the old overlay
 -- was) so it can never collide with a long item title above it. `down`
@@ -81,7 +117,7 @@ local SEC_R, SEC_G, SEC_B = 0.35, 0.65, 1
 -- there's only the one arrow.tga asset, no separate down/red variant.
 -- field picks which tooltip texture slot to use (the secondary verdict gets
 -- its own so both can be visible at once).
-local function ShowLineArrow(tooltip, fontString, r, g, b, down, field, offset)
+local function ShowLineArrow(tooltip, fontString, r, g, b, down, field, offset, locked)
     if not fontString then return end
     field = field or "refactorLineArrow"
     local arrow = tooltip[field]
@@ -91,7 +127,18 @@ local function ShowLineArrow(tooltip, fontString, r, g, b, down, field, offset)
     end
     arrow:ClearAllPoints()
 
-    if not down and b > 0.5 and r < 0.5 then
+    -- Tested first, and passed explicitly rather than sniffed out of r/g/b:
+    -- orange matches none of the tests below and would fall through to the
+    -- last branch's green sprite. Same recipe as the red downgrade arrow
+    -- below — red sprite carrying the vertex tint — only orange, and only
+    -- flipped when it's actually pointing down.
+    if locked then
+        -- LOCK_ARROW_* rather than the passed r/g/b: the text is already the
+        -- lock color, but feeding that straight onto the red sprite comes out
+        -- too red — the arrow needs the lighter tint to match it.
+        SetArrowAtlas(arrow, "loottoast-arrow-red",
+            LOCK_ARROW_R, LOCK_ARROW_G, LOCK_ARROW_B, down and true or false)
+    elseif not down and b > 0.5 and r < 0.5 then
         SetArrowAtlas(arrow, "loottoast-arrow-blue", nil, nil, nil, false)
     elseif not down and g > 0.5 and r < 0.5 then
         SetArrowAtlas(arrow, "loottoast-arrow-green", nil, nil, nil, false)
@@ -207,6 +254,13 @@ local function AddCompareLine(tooltip, link, bag, slot, invSlot, src)
         text, r, g, b, arrowDir = string.format("%+.0f%%", result.pct), 1, 0.25, 0.25, "down"
     end
 
+    -- Level-locked: an upgrade the player can't act on yet goes orange instead
+    -- of green, arrow and % alike. Only the upward statuses ever change — a
+    -- locked downgrade is still just a downgrade, and the "Requires Level N"
+    -- line the client already prints in red says why, so no extra text here.
+    local locked = arrowDir == "up" and result.levelLocked
+    if locked then r, g, b = LOCK_R, LOCK_G, LOCK_B end
+
     -- Read BEFORE the measure-fontstring block below, which needs to know
     -- whether a secondary verdict is coming. Declaring it after that block
     -- (as this did originally) left the `or sec` test reading a nil GLOBAL,
@@ -241,7 +295,7 @@ local function AddCompareLine(tooltip, link, bag, slot, invSlot, src)
     -- that right-column text so the whole group right-aligns as
     -- "Requires Level 17   Warden <arrow> +24%" (the label hugs the arrow —
     -- it does NOT go to the tooltip's left edge, and no new line is added).
-    local arrowDir2, fs2
+    local arrowDir2, fs2, locked2
     local r2, g2, b2 = SEC_R, SEC_G, SEC_B
     if sec then
         local text2
@@ -261,6 +315,12 @@ local function AddCompareLine(tooltip, link, bag, slot, invSlot, src)
                 r2, g2, b2 = 1, 0.25, 0.25
             end
         end
+
+        -- Orange outranks the secondary profile's blue: which profile this
+        -- verdict belongs to is already carried by position (second row, spec
+        -- label), while "you can't use this yet" must not be hue-ambiguous.
+        locked2 = arrowDir2 == "up" and sec.levelLocked
+        if locked2 then r2, g2, b2 = LOCK_R, LOCK_G, LOCK_B end
 
         local secName = RefactorGearDB.charSecondaryProfile[CharKey()]
         local label = secName and (secName:match("%- (.+)$") or secName)
@@ -293,10 +353,10 @@ local function AddCompareLine(tooltip, link, bag, slot, invSlot, src)
     local sharedOffset = (maxW > 0) and -(maxW + 2) or nil
 
     if arrowDir then
-        ShowLineArrow(tooltip, fontString, r, g, b, arrowDir == "down", "refactorLineArrow", sharedOffset)
+        ShowLineArrow(tooltip, fontString, r, g, b, arrowDir == "down", "refactorLineArrow", sharedOffset, locked)
     end
     if arrowDir2 and fs2 then
-        ShowLineArrow(tooltip, fs2, r2, g2, b2, arrowDir2 == "down", "refactorLineArrow2", sharedOffset)
+        ShowLineArrow(tooltip, fs2, r2, g2, b2, arrowDir2 == "down", "refactorLineArrow2", sharedOffset, locked2)
     end
 
     tooltip:Show()
@@ -519,6 +579,10 @@ HookTooltip(ItemRefTooltip)
 if WorldMapTooltip then HookTooltip(WorldMapTooltip) end
 
 C.SetArrowAtlas = SetArrowAtlas
+C.SetArrowLocked = SetArrowLocked
+C.LOCK_R = LOCK_R
+C.LOCK_G = LOCK_G
+C.LOCK_B = LOCK_B
 C.SEC_R = SEC_R
 C.SEC_G = SEC_G
 C.SEC_B = SEC_B

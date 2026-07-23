@@ -154,8 +154,11 @@ local function TryAlert(link)
                 Print(link .. " fills an empty slot" .. lockNote .. " — worth keeping!")
             end
         else
-            Print(string.format("%s looks like a |cff00ff00+%.1f%%|r upgrade%s!",
-                link, result.pct, lockNote))
+            -- ff8019 is the same orange as the tooltip's LOCK_* text
+            -- (05_tooltip): green is reserved for "you can equip this now".
+            local pctColor = result.levelLocked and "|cffff8019" or "|cff00ff00"
+            Print(string.format("%s looks like a %s+%.1f%%|r upgrade%s!",
+                link, pctColor, result.pct, lockNote))
         end
     end
     return true

@@ -2,6 +2,7 @@ local C = RefactorGearInternal
 local CompareItem = C.CompareItem
 local SLOTS_FOR_INVTYPE = C.SLOTS_FOR_INVTYPE
 local SetArrowAtlas = C.SetArrowAtlas
+local SetArrowLocked = C.SetArrowLocked
 
 --------------------------------------------------------------------------
 -- Vendor/Merchant item upgrade markers
@@ -43,7 +44,7 @@ local function UpdateMerchantArrowsNow()
     for i = 1, maxItems do
         local button = _G["MerchantItem" .. i .. "ItemButton"]
         if button then
-            local show = false
+            local show, locked = false, false
             local index = ((page - 1) * maxItems) + i
             local link
             if isBuyback then
@@ -66,11 +67,16 @@ local function UpdateMerchantArrowsNow()
                     elseif not result.approx
                         and (result.status == "upgrade" or result.status == "empty") then
                         show = true
+                        -- Orange when you can't wear it yet (see LOCK_* in
+                        -- 05_tooltip) — vendor gear is often bought ahead of level.
+                        locked = result.levelLocked or false
                     end
                 end
             end
 
             if show then
+                SetArrowLocked(GetMerchantArrow(button), locked,
+                    "loottoast-arrow-green", 0, 1, 0)
                 GetMerchantArrow(button):Show()
             elseif button.refactorMerchantArrow then
                 button.refactorMerchantArrow:Hide()

@@ -4,6 +4,7 @@ local CompareItem = C.CompareItem
 local ScanItem = C.ScanItem
 local SLOTS_FOR_INVTYPE = C.SLOTS_FOR_INVTYPE
 local SetArrowAtlas = C.SetArrowAtlas
+local SetArrowLocked = C.SetArrowLocked
 
 --------------------------------------------------------------------------
 -- Quest reward markers
@@ -105,6 +106,10 @@ local function UpdateQuestRewardsNow()
     local choiceCount = 0
     local bestValue, bestButton = 0, nil
     local arrowFor = {}
+    -- Parallel to arrowFor rather than folded into it: arrowFor's truthiness
+    -- also gates the coin marker below, and a locked upgrade still outranks
+    -- vendor gold.
+    local lockedFor = {}
 
     for i = 1, MAX_QUEST_ITEMS do
         local button = _G["QuestInfoItem" .. i]
@@ -141,6 +146,7 @@ local function UpdateQuestRewardsNow()
                     elseif not result.approx
                         and (result.status == "upgrade" or result.status == "empty") then
                         arrowFor[button] = true
+                        lockedFor[button] = result.levelLocked or false
                     end
                 end
                 if button.type == "choice" then
@@ -171,6 +177,8 @@ local function UpdateQuestRewardsNow()
         local button = _G["QuestInfoItem" .. i]
         if button then
             if arrowFor[button] then
+                SetArrowLocked(GetQuestArrow(button), lockedFor[button],
+                    "loottoast-arrow-green", 0, 1, 0)
                 GetQuestArrow(button):Show()
             elseif button.refactorQuestArrow then
                 button.refactorQuestArrow:Hide()
@@ -284,7 +292,7 @@ local function UpdateRollFramesNow()
     for i = 1, NUM_ROLL_FRAMES do
         local frame = _G["GroupLootFrame" .. i]
         if frame then
-            local show = false
+            local show, locked = false, false
             if frame:IsShown() and frame.rollID and RefactorGearDB and RefactorGearDB.enabled then
                 local link = GetLootRollItemLink
                     and GetLootRollItemLink(frame.rollID)
@@ -309,11 +317,16 @@ local function UpdateRollFramesNow()
                             and (result.status == "upgrade"
                                 or result.status == "empty") then
                             show = true
+                            -- Still worth rolling on gear you'll grow into,
+                            -- but orange so it doesn't read as "equip now".
+                            locked = result.levelLocked or false
                         end
                     end
                 end
             end
             if show then
+                SetArrowLocked(GetRollArrow(frame), locked,
+                    "loottoast-arrow-green", 0, 1, 0)
                 GetRollArrow(frame):Show()
             elseif frame.refactorRollArrow then
                 frame.refactorRollArrow:Hide()

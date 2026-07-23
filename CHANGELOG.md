@@ -2,6 +2,12 @@
 
 All notable changes to this project are documented here. Format loosely follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.0.1]
+
+- Upgrades you can't equip yet because of a level requirement now show an **orange** arrow and an orange % instead of a green one, everywhere a verdict is drawn: bag slots, tooltips, merchant stock, quest rewards, group-loot rolls and the chat alert. Green stays reserved for "you can equip this right now" — the item is still worth keeping, you just can't act on it yet. The arrow turns green on its own when you level past the requirement.
+- Items blocked for other reasons (proficiency, class, race) are unchanged: still no arrow and a red "Can't equip" line.
+- Bag arrows have a dark rim behind them so they stay readable on bright item icons.
+
 ## [1.0.0]
 
 First release as a standalone addon.
