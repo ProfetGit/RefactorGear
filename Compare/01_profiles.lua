@@ -168,6 +168,15 @@ local DEFAULTS = {
     -- Dead since the auto armor override was removed (see charArmorTypes).
     -- Left in defaults so old saves keep merging cleanly.
     charManualArmor = {},
+    -- charKey -> { Dagger = bool, Staff = bool, ... }. Which WEAPON
+    -- subtypes this character wants considered for upgrades, same idea as
+    -- charArmorTypes but for weapons. A subtype absent from the table (or
+    -- true) counts; only an explicit false hides it. Per character, and
+    -- nothing sets it automatically: weapons this character can't use are
+    -- already blocked by the red proficiency line in the tooltip scan
+    -- (03_scan.lua). This is for "can use but don't want" cases — e.g. a
+    -- caster hiding staff/2H arrows so a spellblade+offhand isn't nagged.
+    charWeaponTypes = {},
     -- charKey -> profile name shown as a SECOND verdict (blue) alongside
     -- the active profile's on tooltips and bag arrows, for hybrid builds
     -- gearing two roles at once. Manual-only — auto-selection never picks
@@ -241,6 +250,121 @@ local function ArmorTypes()
     return t
 end
 
+-- The weapon subtypes the filter offers. CRITICAL: these strings must be
+-- byte-identical to what GetItemInfo returns as itemSubType on THIS client,
+-- because the filter is a plain table lookup keyed by that string. Two
+-- things make a hardcoded list wrong: the client returns PLURAL forms
+-- ("Bows", "Guns", "Staves"), and it may localize them. So the list is
+-- pulled live from the client's own item-class tables, the same source the
+-- auction house filter uses.
+--
+-- The Weapon class is located BY NAME, not by a fixed index: an earlier
+-- version assumed weapons were class 2, but on this client class 2 is
+-- Armor, so the list filled with Cloth/Shields/Idols. GetAuctionItemClasses
+-- returns the class names in order; whichever position holds the weapon
+-- class name is the index handed to GetAuctionItemSubClasses. No magic
+-- number, so the core can order its classes however it likes.
+local WEAPON_TYPE_NAMES_FALLBACK = {
+    "Daggers", "Fist Weapons", "One-Handed Axes", "One-Handed Maces",
+    "One-Handed Swords", "Polearms", "Staves", "Two-Handed Axes",
+    "Two-Handed Maces", "Two-Handed Swords", "Bows", "Crossbows", "Guns",
+    "Thrown", "Wands",
+}
+
+-- Subclasses to drop even though they live under the Weapon class: things
+-- you never gear for stats. Matched case-insensitively.
+local WEAPON_TYPE_EXCLUDE = {
+    ["fishing poles"] = true, ["fishing pole"] = true,
+    ["miscellaneous"] = true,
+}
+
+-- Find the auction index of the class whose localized name best matches a
+-- weapon. Prefer an exact match against the global String constant
+-- AUCTION_CATEGORY_WEAPONS / the enum name; fall back to matching the
+-- word the client uses. Returns nil if it can't be found (caller then
+-- uses the static fallback rather than guessing an index).
+local function FindWeaponClassIndex()
+    if type(GetAuctionItemClasses) ~= "function" then return nil end
+    local classes = { GetAuctionItemClasses() }
+    -- The client's own localized word for the weapon class, when exposed.
+    local want = _G.AUCTION_CATEGORY_WEAPONS
+    if type(want) == "string" then
+        for i, name in ipairs(classes) do
+            if name == want then return i end
+        end
+    end
+    -- Fallback: case-insensitive substring match on the English root
+    -- "weapon" (covers "Weapon"/"Weapons"). Only used if the constant
+    -- above did not resolve.
+    for i, name in ipairs(classes) do
+        if type(name) == "string" and name:lower():find("weapon", 1, true) then
+            return i
+        end
+    end
+    return nil
+end
+
+-- A subtype string looks like a weapon (not armor) if it matches a known
+-- weapon word. Used as a SAFETY NET: even if the class lookup returns the
+-- wrong list, obviously-armor entries (Cloth, Plate, Shields, Idols,
+-- Totems, Librams, Sigils...) are dropped so the page can never again show
+-- armor under "Weapon types". Weapon roots below are matched case-
+-- insensitively as substrings, so plurals and one/two-handed variants all
+-- pass.
+local WEAPON_WORD = {
+    "axe", "mace", "sword", "dagger", "fist", "polearm", "staff", "stave",
+    "bow", "gun", "crossbow", "wand", "thrown", "spear",
+}
+local function LooksLikeWeapon(name)
+    local low = name:lower()
+    for _, w in ipairs(WEAPON_WORD) do
+        if low:find(w, 1, true) then return true end
+    end
+    return false
+end
+
+local weaponTypeNamesCache
+local function WeaponTypeNames()
+    if weaponTypeNamesCache then return weaponTypeNamesCache end
+    local list = {}
+    local idx = FindWeaponClassIndex()
+    if idx and type(GetAuctionItemSubClasses) == "function" then
+        local subs = { GetAuctionItemSubClasses(idx) }
+        for _, name in ipairs(subs) do
+            -- Keep only real weapon subtypes: excludes the never-gear ones
+            -- AND anything that does not look like a weapon, so a wrong
+            -- class index can never leak armor names onto the page.
+            if type(name) == "string" and name ~= ""
+                and not WEAPON_TYPE_EXCLUDE[name:lower()]
+                and LooksLikeWeapon(name) then
+                list[#list + 1] = name
+            end
+        end
+    end
+    -- Nothing usable came back: fall back to the static plural list.
+    if #list == 0 then
+        for _, name in ipairs(WEAPON_TYPE_NAMES_FALLBACK) do
+            list[#list + 1] = name
+        end
+    end
+    weaponTypeNamesCache = list
+    return list
+end
+
+-- This character's weapon-type filter. Unlike armor there is no legacy
+-- account-wide table to migrate from (the feature is new), so a missing
+-- entry simply defaults to "considered". Created empty on first access;
+-- only subtypes the user unticks are stored (as false).
+local function WeaponTypes()
+    local key = CharKey()
+    local t = RefactorGearDB.charWeaponTypes[key]
+    if not t then
+        t = {}
+        RefactorGearDB.charWeaponTypes[key] = t
+    end
+    return t
+end
+
 -- The profile supplying the second (blue) verdict, or nil: unset, pointing
 -- at a deleted profile, or the same as the active profile (identical
 -- verdicts would just be noise). Manual-only per character — see DEFAULTS.
@@ -283,6 +407,8 @@ C.Weights = Weights
 C.CharKey = CharKey
 C.ARMOR_TYPE_NAMES = ARMOR_TYPE_NAMES
 C.ArmorTypes = ArmorTypes
+C.WeaponTypeNames = WeaponTypeNames
+C.WeaponTypes = WeaponTypes
 C.SecondaryProfile = SecondaryProfile
 C.ActivateProfile = ActivateProfile
 C.SetActiveProfile = SetActiveProfile
