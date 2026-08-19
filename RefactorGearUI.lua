@@ -40,6 +40,22 @@ local CENTER_RIGHT = INSET + DETAIL_W + 18
 local CONTENT_W = W_WIDTH - (INSET + SIDEBAR_W + PAD) - CENTER_RIGHT -- 484
 
 local function CS() return RefactorGearShared end
+
+-- Weapon subtype labels for the filter checkboxes. Delegates to the
+-- Compare layer's WeaponTypeNames(), which queries the live client so the
+-- checkbox label and the item's reported itemSubType are byte-identical
+-- (the client returns plurals like "Bows"/"Guns" on 3.3.5). Only falls
+-- back to a static plural list if the Compare layer is unreachable.
+local function C_UI_WeaponTypeNames()
+    local internal = _G.RefactorGearInternal
+    if internal and internal.WeaponTypeNames then
+        return internal.WeaponTypeNames()
+    end
+    return { "Daggers", "Fist Weapons", "One-Handed Axes", "One-Handed Maces",
+        "One-Handed Swords", "Polearms", "Staves", "Two-Handed Axes",
+        "Two-Handed Maces", "Two-Handed Swords", "Bows", "Crossbows", "Guns",
+        "Thrown", "Wands" }
+end
 local function DB()
     local s = CS()
     return s and s.GetDB and s.GetDB() or nil
@@ -1089,6 +1105,24 @@ local function BuildGeneralPage()
             armorTip))
     end
     y = y - 30
+
+    y = Section(p, "Weapon types considered", 0, y - 8, CONTENT_W)
+    local weaponTip = "Unchecked weapon types are never shown as upgrades. "
+        .. "Handy for hiding weapon kinds you can equip but do not want to "
+        .. "gear, such as a caster hiding staff and two-hander arrows.\n\n"
+        .. "Saved per character. Weapons this character cannot use at all "
+        .. "are already filtered out by the item's own red proficiency line."
+    local weaponTypes = C_UI_WeaponTypeNames()
+    local perRow = 3
+    for i, wt in ipairs(weaponTypes) do
+        local col = (i - 1) % perRow
+        local rowY = y - math.floor((i - 1) / perRow) * 22
+        p:Track(MakeCheck(p, col * 155, rowY, 150, wt, nil,
+            function() return CS().GetWeaponType(wt) end,
+            function(v) CS().SetWeaponType(wt, v); RefreshBags() end,
+            weaponTip))
+    end
+    y = y - (math.ceil(#weaponTypes / perRow) * 22 + 8)
 
     y = Section(p, "Minimap", 0, y - 8, CONTENT_W)
     p:Track(MakeCheck(p, 0, y, CONTENT_W, "Show minimap button",
