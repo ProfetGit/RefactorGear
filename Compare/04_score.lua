@@ -9,6 +9,7 @@ local OFFHAND_DPS_FACTOR = C.OFFHAND_DPS_FACTOR
 local ARMOR_FILTERED_INVTYPES = C.ARMOR_FILTERED_INVTYPES
 local ArmorTypes = C.ArmorTypes
 local WeaponTypes = C.WeaponTypes
+local RelicTypes = C.RelicTypes
 local STAT_NAME_KEYS = C.STAT_NAME_KEYS
 local equippedCache = C.equippedCache
 local verdictCache = C.verdictCache
@@ -441,7 +442,7 @@ end
 
 -- Core comparison. Returns nil (nothing to show — including any side we
 -- couldn't actually read) or the active profile's result table:
---   status  = "upgrade" | "downgrade" | "even" | "empty" | "unusable" | "wrongarmor" | "wrongweapon"
+--   status  = "upgrade" | "downgrade" | "even" | "empty" | "unusable" | "wrongarmor" | "wrongweapon" | "wrongrelic"
 --   pct     = signed % difference (for upgrade/downgrade/even)
 --   context = optional extra text, e.g. "vs main + off hand"
 --   approx  = true when scored from a bare link (base item, not the
@@ -479,6 +480,15 @@ local function CompareItemUncached(link, bag, slot, invSlot, src)
     if WEAPON_INVTYPES[info.equipLoc]
         and WeaponTypes()[info.itemSubType] == false then
         return { status = "wrongweapon", context = info.itemSubType }
+    end
+
+    -- Relic-type filter. Relics sit in INVTYPE_RELIC (slot 18, shared
+    -- with ranged weapons) and report itemType == "Armor", so they are
+    -- NOT caught by the weapon gate above nor the armor gate (which only
+    -- fires on ARMOR_FILTERED_INVTYPES). Handle them explicitly here.
+    if info.equipLoc == "INVTYPE_RELIC"
+        and RelicTypes()[info.itemSubType] == false then
+        return { status = "wrongrelic", context = info.itemSubType }
     end
 
     local result = VerdictForProfile(info)

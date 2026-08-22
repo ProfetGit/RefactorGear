@@ -177,6 +177,11 @@ local DEFAULTS = {
     -- (03_scan.lua). This is for "can use but don't want" cases — e.g. a
     -- caster hiding staff/2H arrows so a spellblade+offhand isn't nagged.
     charWeaponTypes = {},
+    -- charKey -> { Totems = bool, Librams = bool, ... }. Relic slot
+    -- (INVTYPE_RELIC) subtypes this character wants considered. Relics
+    -- share slot 18 with the ranged weapon, so a Tinker sees Guns AND
+    -- Totems compete; this lets them be hidden independently of weapons.
+    charRelicTypes = {},
     -- charKey -> profile name shown as a SECOND verdict (blue) alongside
     -- the active profile's on tooltips and bag arrows, for hybrid builds
     -- gearing two roles at once. Manual-only — auto-selection never picks
@@ -351,6 +356,64 @@ local function WeaponTypeNames()
     return list
 end
 
+-- Relic subtypes. Relics report itemType == "Armor" (confirmed on the
+-- live client: a Totem returns itemType='Armor', itemSubType='Totems'),
+-- so their subclass strings live in the ARMOR subclass list, not a relic
+-- class of their own. We locate the Armor class by name (same approach as
+-- weapons) and keep only the entries that are relics. RELIC_ROOTS are the
+-- English roots, matched case-insensitively as substrings so plural forms
+-- ("Totems") and any localization variants still pass. Fallback list uses
+-- the plural forms seen on this client.
+local RELIC_ROOTS = { "totem", "libram", "idol", "sigil" }
+local RELIC_TYPE_NAMES_FALLBACK = { "Idols", "Librams", "Sigils", "Totems" }
+
+local function LooksLikeRelic(name)
+    local low = name:lower()
+    for _, w in ipairs(RELIC_ROOTS) do
+        if low:find(w, 1, true) then return true end
+    end
+    return false
+end
+
+local function FindArmorClassIndex()
+    if type(GetAuctionItemClasses) ~= "function" then return nil end
+    local classes = { GetAuctionItemClasses() }
+    local want = _G.AUCTION_CATEGORY_ARMOR
+    if type(want) == "string" then
+        for i, name in ipairs(classes) do
+            if name == want then return i end
+        end
+    end
+    for i, name in ipairs(classes) do
+        if type(name) == "string" and name:lower():find("armor", 1, true) then
+            return i
+        end
+    end
+    return nil
+end
+
+local relicTypeNamesCache
+local function RelicTypeNames()
+    if relicTypeNamesCache then return relicTypeNamesCache end
+    local list = {}
+    local idx = FindArmorClassIndex()
+    if idx and type(GetAuctionItemSubClasses) == "function" then
+        local subs = { GetAuctionItemSubClasses(idx) }
+        for _, name in ipairs(subs) do
+            if type(name) == "string" and name ~= "" and LooksLikeRelic(name) then
+                list[#list + 1] = name
+            end
+        end
+    end
+    if #list == 0 then
+        for _, name in ipairs(RELIC_TYPE_NAMES_FALLBACK) do
+            list[#list + 1] = name
+        end
+    end
+    relicTypeNamesCache = list
+    return list
+end
+
 -- This character's weapon-type filter. Unlike armor there is no legacy
 -- account-wide table to migrate from (the feature is new), so a missing
 -- entry simply defaults to "considered". Created empty on first access;
@@ -361,6 +424,17 @@ local function WeaponTypes()
     if not t then
         t = {}
         RefactorGearDB.charWeaponTypes[key] = t
+    end
+    return t
+end
+
+-- This character's relic-type filter, same contract as WeaponTypes().
+local function RelicTypes()
+    local key = CharKey()
+    local t = RefactorGearDB.charRelicTypes[key]
+    if not t then
+        t = {}
+        RefactorGearDB.charRelicTypes[key] = t
     end
     return t
 end
@@ -408,6 +482,8 @@ C.CharKey = CharKey
 C.ARMOR_TYPE_NAMES = ARMOR_TYPE_NAMES
 C.ArmorTypes = ArmorTypes
 C.WeaponTypeNames = WeaponTypeNames
+C.RelicTypes = RelicTypes
+C.RelicTypeNames = RelicTypeNames
 C.WeaponTypes = WeaponTypes
 C.SecondaryProfile = SecondaryProfile
 C.ActivateProfile = ActivateProfile

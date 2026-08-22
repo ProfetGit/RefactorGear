@@ -237,6 +237,10 @@ local function AddCompareLine(tooltip, link, bag, slot, invSlot, src)
         text, r, g, b = "Can't equip" .. suffix, 1, 0.4, 0.4
     elseif result.status == "wrongarmor" then
         text, r, g, b = "Filtered armor type", 0.6, 0.6, 0.6
+    elseif result.status == "wrongweapon" then
+        text, r, g, b = "Filtered weapon type", 0.6, 0.6, 0.6
+    elseif result.status == "wrongrelic" then
+        text, r, g, b = "Filtered relic type", 0.6, 0.6, 0.6
     elseif result.status == "empty" then
         text = result.zeroBaseline and "Equipped scores 0" or "Fills empty slot"
         r, g, b, arrowDir = 0, 1, 0, "up"
