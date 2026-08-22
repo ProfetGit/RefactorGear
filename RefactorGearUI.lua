@@ -56,6 +56,18 @@ local function C_UI_WeaponTypeNames()
         "Two-Handed Maces", "Two-Handed Swords", "Bows", "Crossbows", "Guns",
         "Thrown", "Wands" }
 end
+
+-- Relic subtype labels for the relic filter checkboxes. Delegates to the
+-- Compare layer's RelicTypeNames() (pulled live from the client's armor
+-- subclass list, since relics report as Armor). Returns an empty list if
+-- unreachable, which makes the UI hide the whole section.
+local function C_UI_RelicTypeNames()
+    local internal = _G.RefactorGearInternal
+    if internal and internal.RelicTypeNames then
+        return internal.RelicTypeNames()
+    end
+    return { "Idols", "Librams", "Sigils", "Totems" }
+end
 local function DB()
     local s = CS()
     return s and s.GetDB and s.GetDB() or nil
@@ -1123,6 +1135,29 @@ local function BuildGeneralPage()
             weaponTip))
     end
     y = y - (math.ceil(#weaponTypes / perRow) * 22 + 8)
+
+    -- Relic types (Totems/Librams/Idols/Sigils). Only rendered if the
+    -- client actually has relic subclasses AND this character can use the
+    -- relic slot; otherwise the section is skipped so non-relic classes
+    -- don't see an empty box.
+    local relicTypes = C_UI_RelicTypeNames()
+    if relicTypes and #relicTypes > 0 then
+        y = Section(p, "Relic types considered", 0, y - 8, CONTENT_W)
+        local relicTip = "Unchecked relic types are never shown as upgrades. "
+            .. "Relics share the ranged slot, so this hides Totem/Libram/"
+            .. "Idol/Sigil drops without touching your gun or bow.\n\n"
+            .. "Saved per character."
+        local rPerRow = 3
+        for i, rt in ipairs(relicTypes) do
+            local col = (i - 1) % rPerRow
+            local rowY = y - math.floor((i - 1) / rPerRow) * 22
+            p:Track(MakeCheck(p, col * 155, rowY, 150, rt, nil,
+                function() return CS().GetRelicType(rt) end,
+                function(v) CS().SetRelicType(rt, v); RefreshBags() end,
+                relicTip))
+        end
+        y = y - (math.ceil(#relicTypes / rPerRow) * 22 + 8)
+    end
 
     y = Section(p, "Minimap", 0, y - 8, CONTENT_W)
     p:Track(MakeCheck(p, 0, y, CONTENT_W, "Show minimap button",
