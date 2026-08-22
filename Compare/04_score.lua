@@ -8,6 +8,8 @@ local WEAPON_INVTYPES = C.WEAPON_INVTYPES
 local OFFHAND_DPS_FACTOR = C.OFFHAND_DPS_FACTOR
 local ARMOR_FILTERED_INVTYPES = C.ARMOR_FILTERED_INVTYPES
 local ArmorTypes = C.ArmorTypes
+local WeaponTypes = C.WeaponTypes
+local RelicTypes = C.RelicTypes
 local STAT_NAME_KEYS = C.STAT_NAME_KEYS
 local equippedCache = C.equippedCache
 local verdictCache = C.verdictCache
@@ -440,14 +442,14 @@ end
 
 -- Core comparison. Returns nil (nothing to show — including any side we
 -- couldn't actually read) or the active profile's result table:
---   status  = "upgrade" | "downgrade" | "even" | "empty" | "unusable" | "wrongarmor"
+--   status  = "upgrade" | "downgrade" | "even" | "empty" | "unusable" | "wrongarmor" | "wrongweapon" | "wrongrelic"
 --   pct     = signed % difference (for upgrade/downgrade/even)
 --   context = optional extra text, e.g. "vs main + off hand"
 --   approx  = true when scored from a bare link (base item, not the
 --             scaled instance): display as estimate, never as bag arrow
 --   secondary = the secondary profile's verdict table (same shape), when a
 --             secondary profile is configured. Never attached for the
---             profile-independent statuses (unusable/wrongarmor); a side
+--             profile-independent statuses (unusable/wrongarmor/wrongweapon); a side
 --             that can't be read kills only the secondary verdict, never
 --             the primary one.
 -- (Wrapped by CompareItem below, which memoizes bag-slot results.)
@@ -469,6 +471,24 @@ local function CompareItemUncached(link, bag, slot, invSlot, src)
         and info.itemType == "Armor"
         and ArmorTypes()[info.itemSubType] == false then
         return { status = "wrongarmor", context = info.itemSubType }
+    end
+
+    -- Weapon-type filter: same idea as the armor filter, for weapon
+    -- subtypes the player has unticked. WEAPON_INVTYPES keys the slot,
+    -- itemSubType ("Staff", "Gun", "Dagger"...) keys the choice. Only an
+    -- explicit false hides it, so an untracked subtype still counts.
+    if WEAPON_INVTYPES[info.equipLoc]
+        and WeaponTypes()[info.itemSubType] == false then
+        return { status = "wrongweapon", context = info.itemSubType }
+    end
+
+    -- Relic-type filter. Relics sit in INVTYPE_RELIC (slot 18, shared
+    -- with ranged weapons) and report itemType == "Armor", so they are
+    -- NOT caught by the weapon gate above nor the armor gate (which only
+    -- fires on ARMOR_FILTERED_INVTYPES). Handle them explicitly here.
+    if info.equipLoc == "INVTYPE_RELIC"
+        and RelicTypes()[info.itemSubType] == false then
+        return { status = "wrongrelic", context = info.itemSubType }
     end
 
     local result = VerdictForProfile(info)

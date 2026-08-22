@@ -40,6 +40,34 @@ local CENTER_RIGHT = INSET + DETAIL_W + 18
 local CONTENT_W = W_WIDTH - (INSET + SIDEBAR_W + PAD) - CENTER_RIGHT -- 484
 
 local function CS() return RefactorGearShared end
+
+-- Weapon subtype labels for the filter checkboxes. Delegates to the
+-- Compare layer's WeaponTypeNames(), which queries the live client so the
+-- checkbox label and the item's reported itemSubType are byte-identical
+-- (the client returns plurals like "Bows"/"Guns" on 3.3.5). Only falls
+-- back to a static plural list if the Compare layer is unreachable.
+local function C_UI_WeaponTypeNames()
+    local internal = _G.RefactorGearInternal
+    if internal and internal.WeaponTypeNames then
+        return internal.WeaponTypeNames()
+    end
+    return { "Daggers", "Fist Weapons", "One-Handed Axes", "One-Handed Maces",
+        "One-Handed Swords", "Polearms", "Staves", "Two-Handed Axes",
+        "Two-Handed Maces", "Two-Handed Swords", "Bows", "Crossbows", "Guns",
+        "Thrown", "Wands" }
+end
+
+-- Relic subtype labels for the relic filter checkboxes. Delegates to the
+-- Compare layer's RelicTypeNames() (pulled live from the client's armor
+-- subclass list, since relics report as Armor). Returns an empty list if
+-- unreachable, which makes the UI hide the whole section.
+local function C_UI_RelicTypeNames()
+    local internal = _G.RefactorGearInternal
+    if internal and internal.RelicTypeNames then
+        return internal.RelicTypeNames()
+    end
+    return { "Idols", "Librams", "Sigils", "Totems" }
+end
 local function DB()
     local s = CS()
     return s and s.GetDB and s.GetDB() or nil
@@ -1089,6 +1117,47 @@ local function BuildGeneralPage()
             armorTip))
     end
     y = y - 30
+
+    y = Section(p, "Weapon types considered", 0, y - 8, CONTENT_W)
+    local weaponTip = "Unchecked weapon types are never shown as upgrades. "
+        .. "Handy for hiding weapon kinds you can equip but do not want to "
+        .. "gear, such as a caster hiding staff and two-hander arrows.\n\n"
+        .. "Saved per character. Weapons this character cannot use at all "
+        .. "are already filtered out by the item's own red proficiency line."
+    local weaponTypes = C_UI_WeaponTypeNames()
+    local perRow = 3
+    for i, wt in ipairs(weaponTypes) do
+        local col = (i - 1) % perRow
+        local rowY = y - math.floor((i - 1) / perRow) * 22
+        p:Track(MakeCheck(p, col * 155, rowY, 150, wt, nil,
+            function() return CS().GetWeaponType(wt) end,
+            function(v) CS().SetWeaponType(wt, v); RefreshBags() end,
+            weaponTip))
+    end
+    y = y - (math.ceil(#weaponTypes / perRow) * 22 + 8)
+
+    -- Relic types (Totems/Librams/Idols/Sigils). Only rendered if the
+    -- client actually has relic subclasses AND this character can use the
+    -- relic slot; otherwise the section is skipped so non-relic classes
+    -- don't see an empty box.
+    local relicTypes = C_UI_RelicTypeNames()
+    if relicTypes and #relicTypes > 0 then
+        y = Section(p, "Relic types considered", 0, y - 8, CONTENT_W)
+        local relicTip = "Unchecked relic types are never shown as upgrades. "
+            .. "Relics share the ranged slot, so this hides Totem/Libram/"
+            .. "Idol/Sigil drops without touching your gun or bow.\n\n"
+            .. "Saved per character."
+        local rPerRow = 3
+        for i, rt in ipairs(relicTypes) do
+            local col = (i - 1) % rPerRow
+            local rowY = y - math.floor((i - 1) / rPerRow) * 22
+            p:Track(MakeCheck(p, col * 155, rowY, 150, rt, nil,
+                function() return CS().GetRelicType(rt) end,
+                function(v) CS().SetRelicType(rt, v); RefreshBags() end,
+                relicTip))
+        end
+        y = y - (math.ceil(#relicTypes / rPerRow) * 22 + 8)
+    end
 
     y = Section(p, "Minimap", 0, y - 8, CONTENT_W)
     p:Track(MakeCheck(p, 0, y, CONTENT_W, "Show minimap button",
